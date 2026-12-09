@@ -980,6 +980,7 @@ button:focus-visible,a:focus-visible,.cb-trig:focus-visible,.seg-b:focus-visible
 .org-archive .org-name{font-weight:500;color:var(--text-2);}
 @media(max-width:640px){.org-head,.org-dept{gap:8px;}.org-inner{padding-left:12px;}.org-actions{gap:2px;}.org-actions .btn{padding:5px 7px;}.org-panel .adm-head .btn{font-size:11px;}.org-panel{overflow:visible;}}
 
+[data-theme="light"]{--s9:#578e79;}[data-theme="dark"]{--s9:#77b59d;}
 </style>
 </head>
 <body>
@@ -994,7 +995,7 @@ window.togglePw=function(id,btn){var inp=document.getElementById(id);if(!inp)ret
    Безопасность: в браузере только publishable-ключ (публичный по определению)
    + токен залогиненного сотрудника. Без логина RLS не отдаёт ничего.
    Сервисный ключ живёт только в GAS и Edge Functions. */
-var APP_VERSION='2026-12-09.divisions.3';
+var APP_VERSION='2026-12-09.divisions.6';
 var SB_URL='https://qhpyrlhugpqgojwmarrw.supabase.co';
 var SB_PUB='sb_publishable_0YlWIjJNZqw0pIv3vV4ifQ_X9pCRaHc';
 /* URL веб-приложения GAS (Код.gs → doPost). Пусто — «Обновить» просто перезагружает страницу. */
@@ -1725,6 +1726,7 @@ function setApp(h){
 function flashSave(){S.saveHint=true;render();setTimeout(function(){S.saveHint=false;render();},1500);}
 /* ═══ ICON LIBRARY (минималистичные line-иконки) ═══ */
 var ICO={
+  crm:'<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 3v18M8 9h13M12 14h5M12 17h3"/></svg>', 
   x:'<svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
   userPlus:'<svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>',
   bot:'<svg class="ico" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
@@ -1849,7 +1851,7 @@ function renderLb(){
     }).join(''):'<tr><td colspan="5"><div class="empty-state">Нет данных за период</div></td></tr>';
     html='<div class="panel"><table class="tbl lb-tbl lb-cli"><thead><tr>'+cth+'</tr></thead><tbody>'+crows+'</tbody></table></div>';
   }
-  setApp('<div class="topbar"><div class="nav-left"><span class="brand">Sasha<span class="a">AI</span></span></div>'+calTrigger()+'</div>'+
+  setApp('<div class="topbar"><div class="nav-left"><span class="brand">Sasha<span class="a">AI</span> · Лидерборд</span></div>'+calTrigger()+'</div>'+
     (S.loadErr?'<div class="err-banner">'+ICO.alert+' '+esc(S.loadErr)+'</div>':'')+tabBar+html);
 }
 /* ═══ ДАШБОРД ═══ */
@@ -2393,7 +2395,8 @@ var SOURCES=[
   {k:'referral',l:'Рекомендация',i:'users'},
   {k:'self',l:'Самостоятельный поиск',i:'search'},
   {k:'seeding',l:'Наши посевы',i:'sprout'},
-  {k:'other',l:'Другое',i:'dots'}
+  {k:'other',l:'Другое',i:'dots'},
+  {k:'amo_crm',l:'amo.CRM',i:'crm'}
 ];
 var SRC_BY={};SOURCES.forEach(function(s,i){s.n=i+1;s.c='var(--s'+(i+1)+')';SRC_BY[s.k]=s;});
 var SRC_NONE={k:'none',l:'Не указан',i:'alert',c:'var(--s0)',n:0};
@@ -2406,7 +2409,7 @@ function srcBadge_(m){
 function srcPicker_(id,value,onChange){
   SG[id]={onChange:onChange};
   return'<div class="src-pick" id="sg-'+id+'" role="radiogroup" aria-label="Источник трафика"><input type="hidden" id="'+id+'" value="'+esc(value||'')+'">'+
-    SOURCES.map(function(s){var on=s.k===value;
+    SOURCES.slice().sort(function(a,b){return (a.k==='other')-(b.k==='other');}).map(function(s){var on=s.k===value;
       return'<button type="button" role="radio" aria-checked="'+on+'" class="seg-b src-chip'+(on?' on':'')+'" style="--c:'+s.c+'" data-v="'+s.k+'" onclick="segPick(\''+id+'\',this)">'+ICO[s.i]+'<span>'+s.l+'</span></button>';
     }).join('')+'</div>';
 }
@@ -3143,9 +3146,16 @@ function renderPayroll(){
     (CURRENT_USER&&CURRENT_USER.isAdmin?'<button class="btn mi" onclick="openPayslipPick()">'+ICO.fileText+' Расчёт премии</button>':'')+
     '<button class="btn primary mi" onclick="exportPayroll()">'+ICO.download+' XLSX</button>'+
   '</div>';
-  setApp('<div class="topbar"><div class="nav-left"><span class="brand">Логи оплат</span></div>'+calTrigger()+'</div>'+
+  setApp('<div class="topbar"><div class="nav-left"><span class="brand">Sasha<span class="a">AI</span> · Логи</span></div>'+calTrigger()+'</div>'+
     '<div class="ckpi">'+kH+'</div>'+
     '<div class="panel">'+filters+dealTable+pagHtml(page,tot,total)+'</div>'+sumBlock);
+}
+/* Департамент для XLSX: текущий отдел сотрудника, как в существующей колонке «Отдел».
+   Если карточка/отдел не найдены, используем отдел, записанный в сделке. */
+function payrollDivisionName_(d){
+  var e=_payEmpById[d.employee_id];
+  var dept=e&&e.dept_id&&RAW.depts.find(function(x){return x.id===e.dept_id;});
+  return divisionName_(currentDivision_(dept?dept.id:d.dept_id));
 }
 window.exportPayroll=function(){
   _refreshPayLookups();
@@ -3157,8 +3167,8 @@ window.exportPayroll=function(){
     return true;
   });
   if(!filtered.length){alert('Нет сделок для выгрузки');return;}
-  var deals=filtered.map(function(d){var sign=d.event_type==='refund'?-1:1;var amt=sign*(Number(d.amount)||0);return{'Дата':d.deal_date,'Событие':d.event_type==='refund'?'Возврат':'Оплата','Сотрудник':empName(d),'Отдел':deptName(d),'Клиент':clientName(d),'Сумма':amt,'Мотивация %':d.motivation_pct,'Начислено':amt*(Number(d.motivation_pct)||0)/100,'Комментарий':d.note||''};});
-  var byEmp2={};filtered.forEach(function(d){var sign=d.event_type==='refund'?-1:1;var amt=sign*(Number(d.amount)||0);var k=d.employee_id||'—';var e=byEmp2[k]||(byEmp2[k]={'Сотрудник':empName(d),'Отдел':deptName(d),'Сделок':0,'Выручка':0,'Начислено':0});e['Сделок']++;e['Выручка']+=amt;e['Начислено']+=amt*(Number(d.motivation_pct)||0)/100;});
+  var deals=filtered.map(function(d){var sign=d.event_type==='refund'?-1:1;var amt=sign*(Number(d.amount)||0);return{'Дата':d.deal_date,'Событие':d.event_type==='refund'?'Возврат':'Оплата','Департамент':payrollDivisionName_(d),'Отдел':deptName(d),'Сотрудник':empName(d),'Клиент':clientName(d),'Сумма':amt,'Мотивация %':d.motivation_pct,'Начислено':amt*(Number(d.motivation_pct)||0)/100,'Комментарий':d.note||''};});
+  var byEmp2={};filtered.forEach(function(d){var sign=d.event_type==='refund'?-1:1;var amt=sign*(Number(d.amount)||0);var k=d.employee_id||'—';var e=byEmp2[k]||(byEmp2[k]={'Департамент':payrollDivisionName_(d),'Отдел':deptName(d),'Сотрудник':empName(d),'Сделок':0,'Выручка':0,'Начислено':0});e['Сделок']++;e['Выручка']+=amt;e['Начислено']+=amt*(Number(d.motivation_pct)||0)/100;});
   var summary=Object.keys(byEmp2).map(function(k){return byEmp2[k];}).sort(function(a,b){return b['Начислено']-a['Начислено'];});
   var wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(summary),'Свод');
