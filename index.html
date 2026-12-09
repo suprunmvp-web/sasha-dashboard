@@ -995,7 +995,7 @@ window.togglePw=function(id,btn){var inp=document.getElementById(id);if(!inp)ret
    Безопасность: в браузере только publishable-ключ (публичный по определению)
    + токен залогиненного сотрудника. Без логина RLS не отдаёт ничего.
    Сервисный ключ живёт только в GAS и Edge Functions. */
-var APP_VERSION='2026-12-09.divisions.6';
+var APP_VERSION='2026-12-09.divisions.7-lola';
 var SB_URL='https://qhpyrlhugpqgojwmarrw.supabase.co';
 var SB_PUB='sb_publishable_0YlWIjJNZqw0pIv3vV4ifQ_X9pCRaHc';
 /* URL веб-приложения GAS (Код.gs → doPost). Пусто — «Обновить» просто перезагружает страницу. */
@@ -1726,6 +1726,7 @@ function setApp(h){
 function flashSave(){S.saveHint=true;render();setTimeout(function(){S.saveHint=false;render();},1500);}
 /* ═══ ICON LIBRARY (минималистичные line-иконки) ═══ */
 var ICO={
+  telegram:'<svg class="ico" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
   crm:'<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 3v18M8 9h13M12 14h5M12 17h3"/></svg>', 
   x:'<svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
   userPlus:'<svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>',
@@ -2800,6 +2801,68 @@ window.loginEmailModal=function(supaId){
       closeModal();patchEmpSync(supaId,{email:em},{email:em});
     });
 };
+/* ═══ LOLA / Telegram username ═══ */
+function canEditTelegram_(){
+  return !!(CURRENT_USER&&(CURRENT_USER.isAdmin||CURRENT_USER.empRole==='lead'));
+}
+function telegramUsername_(value){
+  return String(value||'').trim().replace(/^@/,'').toLowerCase();
+}
+window.telegramEmpModal=function(supaId){
+  if(!canEditTelegram_()){toast('Недостаточно прав для изменения Telegram','err');return;}
+  var emp=RAW.employees.find(function(e){return e.id===supaId;});
+  if(!emp||emp.fired_at||emp.is_archived)return;
+  var current=telegramUsername_(emp.telegram_username);
+  openModal('Подключить TG · '+esc(emp.display_name||emp.name),
+    '<p class="modal-sub">По этому username Лола определяет сотрудника и его отдел. Оставь поле пустым, если сотрудник не пользуется Лолой.</p>'+
+    '<div class="field"><label for="lola-tg-in">Telegram username</label><input id="lola-tg-in" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@username" value="'+esc(current?'@'+current:'')+'" aria-describedby="lola-tg-err"></div>'+
+    '<div id="lola-tg-err" class="field-err" role="alert" style="min-height:0;line-height:1.5"></div>',
+    async function(){
+      var input=document.getElementById('lola-tg-in'),err=document.getElementById('lola-tg-err'),save=document.getElementById('msave');
+      if(!input||!save||save.disabled)return;
+      if(!canEditTelegram_()){err.textContent='Недостаточно прав для изменения Telegram.';return;}
+      var raw=input.value.trim(),username=telegramUsername_(raw);
+      if(raw&&!/^[a-z0-9_]{5,32}$/i.test(username)){
+        err.textContent='Введи корректный username: от 5 до 32 латинских букв, цифр или знаков подчёркивания.';
+        input.setAttribute('aria-invalid','true');input.focus();return;
+      }
+      var value=username||null;
+      if(value&&RAW.employees.some(function(e){return e.id!==supaId&&!e.fired_at&&!e.is_archived&&telegramUsername_(e.telegram_username)===value;})){
+        err.textContent='Этот username уже закреплён за другим действующим сотрудником.';input.setAttribute('aria-invalid','true');return;
+      }
+      var cancel=save.parentElement.querySelector('button:not(#msave)');
+      save.disabled=true;save.textContent='Сохраняю…';input.disabled=true;if(cancel)cancel.disabled=true;
+      err.textContent='';input.removeAttribute('aria-invalid');
+      var stillOpen=function(){return document.getElementById('lola-tg-in')===input;};
+      try{
+        var response=await sbFetch(rest_('employees?id=eq.'+encodeURIComponent(supaId)+'&fired_at=is.null&or=(is_archived.is.null,is_archived.eq.false)&select=id,telegram_username'),{
+          method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({telegram_username:value})
+        });
+        var result=await response.json().catch(function(){return null;});
+        if(!response.ok){
+          if(result&&result.code==='23505')throw new Error('Этот username уже закреплён за другим действующим сотрудником.');
+          if(response.status===403||response.status===401||(result&&result.code==='42501'))throw new Error('Недостаточно прав для сохранения.');
+          throw new Error('Не удалось сохранить Telegram. Попробуй ещё раз.');
+        }
+        if(!Array.isArray(result)||result.length!==1||result[0].id!==supaId||result[0].telegram_username!==value)throw new Error('Сохранение не подтверждено. Обнови дашборд и проверь данные.');
+        RAW.employees.forEach(function(e){if(e.id===supaId)e.telegram_username=result[0].telegram_username;});
+        if(stillOpen())closeModal();
+        toast(value?'Telegram успешно сохранён':'Telegram отключён','ok');
+      }catch(e){
+        if(stillOpen()){
+          err.textContent=e.message||'Ошибка сети. Попробуй ещё раз.';input.disabled=false;save.disabled=false;save.textContent='Сохранить';if(cancel)cancel.disabled=false;
+        }else toast('Telegram не сохранён: '+(e.message||'Ошибка сети'),'err');
+      }
+    });
+  var input=document.getElementById('lola-tg-in');
+  input.addEventListener('input',function(){document.getElementById('lola-tg-err').textContent='';input.removeAttribute('aria-invalid');});
+  input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();document.getElementById('msave').click();}});
+  input.focus();
+};
+function telegramEmpAction_(emp){
+  if(!canEditTelegram_()||emp.fired_at||emp.is_archived)return '';
+  return '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="telegramEmpModal(\''+emp.id+'\')">'+ICO.telegram+' Подключить TG</button>';
+}
 /* ═══ РОП / НАСТРОЙКИ ═══ */
 function renderRop(){
   if(!DB){setApp('<div class="topbar"><span class="brand">Настройки</span></div>');return;}
@@ -2873,6 +2936,7 @@ window.editEmpModal=function(supaId){
     '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="renameEmpModal(\''+supaId+'\')">'+ICO.rename+' Переименовать</button>'+
     '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="changeHireModal(\''+supaId+'\')">'+ICO.calendar+' Изменить дату найма</button>'+
     '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="loginEmailModal(\''+supaId+'\')">'+ICO.link+' Email для входа</button>'+
+    telegramEmpAction_(emp)+
     accountActions_(emp)+
     '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="closeModal();toggleLbHidden(\''+supaId+'\','+(isHidden?'false':'true')+')">'+(isHidden?ICO.eye+' Показать в лидерборде':ICO.eyeOff+' Скрыть из лидерборда')+'</button>'+
     '<button class="btn danger mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px;justify-content:flex-start" onclick="closeModal();fireEmp(\''+supaId+'\')">'+ICO.fire+' Уволить</button>'+
