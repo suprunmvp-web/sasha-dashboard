@@ -957,6 +957,29 @@ button:focus-visible,a:focus-visible,.cb-trig:focus-visible,.seg-b:focus-visible
 .seg-b.good.on{color:var(--green-m)!important;border-color:var(--green-m)!important;}
 .seg-b.bad.on{color:var(--red-m)!important;border-color:var(--red-m)!important;}
 .exp-pill.past{border-color:color-mix(in oklab,var(--red) 45%,var(--border));color:var(--red-m);}
+
+/* Организационная структура: общие токены и плотность настроек */
+.org-panel .adm-head{gap:12px;flex-wrap:wrap;margin-bottom:8px;}
+.org-group{border-bottom:1px solid var(--border-soft);}
+.org-group:last-child{border-bottom:0;}
+.org-head{display:flex;align-items:center;gap:12px;min-height:56px;}
+.org-trigger{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;padding:12px 0;cursor:pointer;}
+.org-trigger:hover .org-name{color:var(--accent);}
+.org-arrow{display:flex;color:var(--text-3);flex-shrink:0;transition:transform .15s;}
+.org-trigger[aria-expanded="true"] .org-arrow{transform:rotate(90deg);}
+.org-label{min-width:0;display:flex;flex-direction:column;gap:4px;}
+.org-name{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;}
+.org-meta{font-size:11px;font-weight:400;color:var(--text-3);line-height:1.4;}
+.org-inner{margin:0 0 12px 7px;padding:0 0 0 18px;border-left:1px solid var(--border);}
+.org-inner[hidden]{display:none;}
+.org-dept{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:49px;padding:9px 0;border-bottom:1px solid var(--border-soft);}
+.org-dept:last-child{border-bottom:0;}
+.org-dept .org-name{font-weight:500;}
+.org-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-shrink:0;}
+.org-add{margin-top:10px;display:inline-flex;align-items:center;gap:5px;}
+.org-archive .org-name{font-weight:500;color:var(--text-2);}
+@media(max-width:640px){.org-head,.org-dept{gap:8px;}.org-inner{padding-left:12px;}.org-actions{gap:2px;}.org-actions .btn{padding:5px 7px;}.org-panel .adm-head .btn{font-size:11px;}.org-panel{overflow:visible;}}
+
 </style>
 </head>
 <body>
@@ -971,7 +994,7 @@ window.togglePw=function(id,btn){var inp=document.getElementById(id);if(!inp)ret
    Безопасность: в браузере только publishable-ключ (публичный по определению)
    + токен залогиненного сотрудника. Без логина RLS не отдаёт ничего.
    Сервисный ключ живёт только в GAS и Edge Functions. */
-var APP_VERSION='2026-12-09.divisions.1';
+var APP_VERSION='2026-12-09.divisions.2';
 var SB_URL='https://qhpyrlhugpqgojwmarrw.supabase.co';
 var SB_PUB='sb_publishable_0YlWIjJNZqw0pIv3vV4ifQ_X9pCRaHc';
 /* URL веб-приложения GAS (Код.gs → doPost). Пусто — «Обновить» просто перезагружает страницу. */
@@ -3575,8 +3598,29 @@ function divisionStats_(id){var k=id==='none'?null:id;var ds=DB.depts.filter(fun
 function divisionCards_(){var list=RAW.divisions.filter(function(v){var z=divisionStats_(v.id);return !v.is_archived||z.fact||z.plan||z.prev;}).concat([{id:'none',name:'Без департамента'}]);return '<div class="dept-grid">'+list.map(function(v){var z=divisionStats_(v.id),p=pct(z.fact,z.plan),head=RAW.employees.find(function(e){return e.id===v.head_employee_id;});return '<div class="dept-card" onclick="drillDivision_(\''+v.id+'\')"><div class="dc-top"><div><div class="dc-name">'+esc(v.name)+(v.is_archived?' · архив':'')+'</div><div class="dc-meta">'+esc(head?head.name:'')+(head?' · ':'')+z.depts.length+' отделов (текущий состав)</div></div>'+deltaBadge(z.fact,z.prev)+'</div><div class="dc-fact num">'+fmt(z.fact)+'</div><div class="dc-plan">из '+fmt(z.plan)+' плана</div><div class="progress"><div class="progress-fill" style="width:'+Math.max(0,Math.min(100,p))+'%;background:'+grad(p)+'"></div></div><div class="dc-stat-v">'+p+'%</div></div>';}).join('')+'</div>';}
 window.drillDivision_=function(id){S.division=id;S.dept=null;S.empView=null;render();};
 function divisionDetailHeader_(){var z=divisionStats_(S.division);return '<div class="panel"><div class="adm-head"><button class="back-btn" onclick="drillDivision_(null)">'+ICO.chevLeft+' Все департаменты</button><b>'+esc(divisionName_(S.division))+'</b></div><div class="dc-fact">'+fmt(z.fact)+'</div><div class="dc-plan">План '+fmt(z.plan)+' · '+pct(z.fact,z.plan)+'%</div><div class="modal-sub">Выручка и план — историческая принадлежность. Ниже — текущий состав отделов и их общие показатели.</div></div>';}
-function orgStructure_(){var active=RAW.divisions.filter(function(v){return !v.is_archived;});var archived=RAW.divisions.filter(function(v){return v.is_archived;});function deptRows(id){return RAW.depts.filter(function(d){return !d.is_archived&&(d.division_id||null)===id;}).map(function(d){return '<div class="dept-edit-card"><b>'+esc(d.name)+'</b><div style="display:flex;gap:6px"><button class="btn sm" onclick="editDept(\''+d.id+'\')">Настроить</button><button class="btn sm ghost" onclick="archiveDept(\''+d.id+'\')">В архив</button></div></div>';}).join('');}function group(v){var id=v.id||'none',head=RAW.employees.find(function(e){return e.id===v.head_employee_id;});return '<details class="org-group" '+((S.orgOpen||{})[id]?'open':'')+' ontoggle="rememberOrg_(\''+id+'\',this.open)"><summary><span><b>'+esc(v.name)+'</b><small>'+esc(head?head.name:v.id?'Руководитель не назначен':'')+'</small></span><span class="org-actions">'+(v.id?'<button class="btn sm" onclick="event.preventDefault();editDivision_(\''+id+'\')">Настроить</button>':'')+'</span></summary><div class="org-inner">'+deptRows(v.id||null)+'<button class="btn sm" onclick="createDept(\''+id+'\')">+ Создать отдел</button></div></details>'; }return '<div class="panel"><div class="adm-head"><div class="panel-title" style="margin:0">Организационная структура</div><button class="btn primary" onclick="editDivision_(null)">+ Создать департамент</button></div>'+active.map(group).join('')+group({name:'Без департамента'})+(archived.length?'<details><summary>Архив департаментов ('+archived.length+')</summary>'+archived.map(function(v){return '<div class="dept-edit-card"><b>'+esc(v.name)+'</b><button class="btn sm" onclick="restoreDivision_(\''+v.id+'\')">Разархивировать</button></div>';}).join('')+'</details>':'')+'</div>';}
-window.rememberOrg_=function(id,open){(S.orgOpen=S.orgOpen||{})[id]=open;};
+function orgStructure_(){
+  var active=RAW.divisions.filter(function(v){return !v.is_archived;});
+  var archived=RAW.divisions.filter(function(v){return v.is_archived;});
+  function deptRows(rows){return rows.map(function(d){
+    var lead=RAW.employees.find(function(e){return e.id===d.lead_employee_id;});
+    var count=RAW.employees.filter(function(e){return e.dept_id===d.id&&!e.fired_at&&!e.is_archived;}).length;
+    return '<div class="org-dept"><div class="org-label"><span class="org-name">'+esc(d.name)+'</span><span class="org-meta">'+esc(lead?lead.name:'Без тимлида')+' · '+count+' чел.</span></div><div class="org-actions"><button class="btn sm" onclick="editDept(\''+d.id+'\')">Настроить</button><button class="btn sm ghost" onclick="archiveDept(\''+d.id+'\')">В архив</button></div></div>';
+  }).join('');}
+  function section(id,name,meta,actions,body,archive){
+    var open=!!((S.orgOpen||{})[id]);
+    return '<div class="org-group'+(archive?' org-archive':'')+'"><div class="org-head"><button type="button" class="org-trigger" aria-expanded="'+open+'" aria-controls="org-body-'+id+'" onclick="toggleOrg_(\''+id+'\',this)"><span class="org-arrow">'+ICO.chevRight+'</span><span class="org-label"><span class="org-name">'+esc(name)+'</span><span class="org-meta">'+esc(meta)+'</span></span></button>'+actions+'</div><div class="org-inner" id="org-body-'+id+'" '+(open?'':'hidden')+'>'+body+'</div></div>';
+  }
+  function group(v){
+    var id=v.id||'none',head=RAW.employees.find(function(e){return e.id===v.head_employee_id;});
+    var rows=RAW.depts.filter(function(d){return !d.is_archived&&(d.division_id||null)===(v.id||null);});
+    var meta=(v.id?(head?head.name:'Руководитель не назначен')+' · ':'')+rows.length+' '+plural_(rows.length,'отдел','отдела','отделов');
+    var actions=v.id?'<div class="org-actions"><button class="btn sm" onclick="editDivision_(\''+id+'\')">Настроить</button></div>':'';
+    return section(id,v.name,meta,actions,deptRows(rows)+'<button class="btn sm org-add" onclick="createDept(\''+id+'\')">'+ICO.plus+' Создать отдел</button>',false);
+  }
+  var archiveBlock=archived.length?section('archive-divisions','Архив департаментов',String(archived.length),'',archived.map(function(v){return '<div class="org-dept"><span class="org-name">'+esc(v.name)+'</span><button class="btn sm" onclick="restoreDivision_(\''+v.id+'\')">Разархивировать</button></div>';}).join(''),true):'';
+  return '<div class="panel org-panel"><div class="adm-head"><div class="panel-title" style="margin:0">Организационная структура</div><button class="btn primary" onclick="editDivision_(null)">'+ICO.plus+' Создать департамент</button></div>'+active.map(group).join('')+group({name:'Без департамента'})+archiveBlock+'</div>';
+}
+window.toggleOrg_=function(id,btn){var open=btn.getAttribute('aria-expanded')!=='true';(S.orgOpen=S.orgOpen||{})[id]=open;btn.setAttribute('aria-expanded',String(open));document.getElementById('org-body-'+id).hidden=!open;};
 function modalSave_(fn){return async function(){var b=document.getElementById('msave');if(b)b.disabled=true;try{await fn();closeModal();await loadData();toast('Сохранено','ok');}catch(e){if(b)b.disabled=false;toast(e.message,'err');}};}
 async function postChecked_(table,data){var a=await sbPost(table,data);if(!Array.isArray(a)||!a[0]||!a[0].id)throw new Error(a.message||'Запись не создана');return a[0];}
 window.editDivision_=function(id){var v=divisionRow_(id)||{},opts=[{v:'',l:'Не назначен'}].concat(RAW.employees.filter(function(e){return !e.is_archived&&!e.fired_at;}).map(function(e){return {v:e.id,l:e.name,sub:positionLabel_(e)};}));var available=RAW.depts.filter(function(d){return !d.is_archived;});openModal(id?'Настройка департамента':'Новый департамент','<div class="field"><label>Название</label><input id="div-name" value="'+esc(v.name||'')+'"></div><div class="field"><label>Коммерческий директор</label>'+combo({id:'div-head',opts:opts,value:v.head_employee_id||'',cls:'full'})+'</div><div class="field"><label>Входящие отделы</label><div style="max-height:210px;overflow:auto">'+available.map(function(d){return '<label style="display:flex;align-items:center;gap:8px;padding:8px;text-transform:none;font-size:13px;color:var(--text)"><input type="checkbox" class="div-dept" value="'+d.id+'" '+(id&&d.division_id===id?'checked':'')+'>'+esc(d.name)+(d.division_id&&d.division_id!==id?' · '+esc(divisionName_(d.division_id)):'')+'</label>';}).join('')+'</div></div>'+(id?'<button class="btn danger" onclick="archiveDivision_(\''+id+'\')">Архивировать департамент</button>':''),modalSave_(async function(){var name=document.getElementById('div-name').value.trim();if(!name)throw new Error('Укажи название');var head=document.getElementById('div-head').value||null;var selected=Array.from(document.querySelectorAll('.div-dept:checked')).map(function(x){return x.value;});var data={name:name,head_employee_id:head};var target=id;if(target)await sbPatch('divisions','id=eq.'+target,data);else target=(await postChecked_('divisions',data)).id;var remove=available.filter(function(d){return d.division_id===target&&!selected.includes(d.id);}).map(function(d){return d.id;});if(remove.length)await sbPatch('departments','id=in.('+remove.join(',')+')',{division_id:null});if(selected.length)await sbPatch('departments','id=in.('+selected.join(',')+')',{division_id:target});(S.orgOpen=S.orgOpen||{})[target]=true;}));};
