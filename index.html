@@ -995,7 +995,7 @@ window.togglePw=function(id,btn){var inp=document.getElementById(id);if(!inp)ret
    Безопасность: в браузере только publishable-ключ (публичный по определению)
    + токен залогиненного сотрудника. Без логина RLS не отдаёт ничего.
    Сервисный ключ живёт только в GAS и Edge Functions. */
-var APP_VERSION='2026-12-09.divisions.8-lola';
+var APP_VERSION='2026-12-10.divisions.9-lola';
 var SB_URL='https://qhpyrlhugpqgojwmarrw.supabase.co';
 var SB_PUB='sb_publishable_0YlWIjJNZqw0pIv3vV4ifQ_X9pCRaHc';
 /* URL веб-приложения GAS (Код.gs → doPost). Пусто — «Обновить» просто перезагружает страницу. */
@@ -2871,7 +2871,8 @@ function renderRop(){
   if(d&&!S.ropDept)S.ropDept=d.id;
   if(CURRENT_USER&&CURRENT_USER.isAdmin&&S.authUsers===null)loadAuthUsers_();
   var isAdm=!!(CURRENT_USER&&CURRENT_USER.isAdmin);
-  var staffRows=d&&d.staff.length?d.staff.map(function(m){
+  var activeStaff=d?d.staff.filter(function(m){return !m.fired;}):[];
+  var staffRows=activeStaff.length?activeStaff.map(function(m){
     var isLead=RAW.employees.some(function(e){return e.id===m.supaId&&e.role==='lead';});
     var empRow=RAW.employees.find(function(x){return x.id===m.supaId;});
     return'<tr>'+
