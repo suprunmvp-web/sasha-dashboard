@@ -994,7 +994,7 @@ window.togglePw=function(id,btn){var inp=document.getElementById(id);if(!inp)ret
    Безопасность: в браузере только publishable-ключ (публичный по определению)
    + токен залогиненного сотрудника. Без логина RLS не отдаёт ничего.
    Сервисный ключ живёт только в GAS и Edge Functions. */
-var APP_VERSION='2026-12-09.divisions.2';
+var APP_VERSION='2026-12-09.divisions.3';
 var SB_URL='https://qhpyrlhugpqgojwmarrw.supabase.co';
 var SB_PUB='sb_publishable_0YlWIjJNZqw0pIv3vV4ifQ_X9pCRaHc';
 /* URL веб-приложения GAS (Код.gs → doPost). Пусто — «Обновить» просто перезагружает страницу. */
@@ -1341,7 +1341,7 @@ var S={
   showArchivedDepts:false,showArchivedClients:false,showHiddenLb:false,
   ropDept:null,ropShowFired:false,ropShowArchivedDepts:false,
   dealsRaw:[],dealsByEmp:{},dealsByOrg:{},dealsByDept:{},dealsByEmpOrg:{},
-  prevByEmp:{},prevByDept:{},prevCompany:0,prevPayingByDept:{},prevPayingByEmp:{},prevPayingCompany:0,prevDealRows:[],planRows:[],division:null,lbDivision:"all",mDivision:"all",payDivision:"all",
+  prevByEmp:{},prevByDept:{},prevCompany:0,prevPayingByDept:{},prevPayingByEmp:{},prevPayingCompany:0,prevDealRows:[],planRows:[],division:null,mDivision:"all",payDivision:"all",
   planByEmp:{},
   payDept:'all',payEmp:'all',paySearch:'',payLimit:20,payPage:0,
   staffSortKey:'fact',staffSortDir:-1,
@@ -1710,7 +1710,7 @@ function roleBar(){
 window.setRole=function(r){S.role=r;S.division=null;S.dept=null;S.empView=null;S.calOpen=false;render();};
 window.toggleTheme=function(){S.theme=S.theme==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);render();savePreferences();};
 var _lastViewKey=null,_animTimer=null;
-function _viewKey(){return [S.role,S.dept||'',S.empView||'',S.tab||'',S_LB_TAB||''].join('|');}
+function _viewKey(){return [S.role,S.division||'',S.dept||'',S.empView||'',S.tab||'',S_LB_TAB||''].join('|');}
 function setApp(h){
   var app=document.getElementById('app');
   var k=_viewKey(),nav=k!==_lastViewKey;_lastViewKey=k;
@@ -1792,7 +1792,6 @@ function renderLb(){
   if(S_LB_TAB==='mgrs'){
     var all=[];
     DB.depts.forEach(function(d){d.staff.forEach(function(m){all.push({name:m.name,dept:d.name,supaId:m.supaId,deptId:d.id,fact:m.fact,prevFact:m.prevFact,plan:m.plan,pct:pct(m.fact,m.plan),clients:m.clients,tenure:tenure(m.hired),hideLb:!!m.hideLb});});});
-    all=all.filter(function(m){return divisionMatch_(S.lbDivision,currentDivision_(m.deptId));});
     var visibleAll=all.filter(function(m){return!m.hideLb;});
     var hiddenAll=all.filter(function(m){return m.hideLb;});
     visibleAll.sort(function(a,b){var k=S.sumSort;var va=a[k],vb=b[k];if(typeof va==='string')return S.sumSortDir*va.localeCompare(vb);return S.sumSortDir*(va-vb);});
@@ -1830,7 +1829,7 @@ function renderLb(){
     var cli=[];
     var cliByOrg2={};RAW.clients.forEach(function(c){cliByOrg2[c.platform_org_id]=c;});
     Object.keys(S.dealsByOrg).forEach(function(orgId){
-      var fact=S.lbDivision==='all'?S.dealsByOrg[orgId].fact:S.dealsRaw.filter(function(d){return d.platform_org_id===orgId&&divisionMatch_(S.lbDivision,d.division_id);}).reduce(function(a,d){return a+signed_(d);},0);if(!fact)return;
+      var fact=S.dealsByOrg[orgId].fact;if(!fact)return;
       var c=cliByOrg2[orgId];if(!c||c.is_hidden)return;
       var emp=RAW.employees.find(function(e){return e.platform_user_id===c.responsible_platform_user_id;});
       cli.push({name:c.company_name||orgId,mgr:emp?(emp.display_name||emp.name):'—',fact:fact,url:c.platform_url||'#',minLeft:c.minutes_left||0,expiry:c.subscription_end||null});
@@ -1851,56 +1850,46 @@ function renderLb(){
     html='<div class="panel"><table class="tbl lb-tbl lb-cli"><thead><tr>'+cth+'</tr></thead><tbody>'+crows+'</tbody></table></div>';
   }
   setApp('<div class="topbar"><div class="nav-left"><span class="brand">Sasha<span class="a">AI</span></span></div>'+calTrigger()+'</div>'+
-    (S.loadErr?'<div class="err-banner">'+ICO.alert+' '+esc(S.loadErr)+'</div>':'')+tabBar+divisionFilter_('lbDivision')+html);
+    (S.loadErr?'<div class="err-banner">'+ICO.alert+' '+esc(S.loadErr)+'</div>':'')+tabBar+html);
 }
 /* ═══ ДАШБОРД ═══ */
 function renderCo(){
-  var c=DB.company,cp=pct(c.fact,c.plan);
-  var allClients=DB.depts.reduce(function(a,d){return a.concat(d.clients);},[]);
-  var coPaying=payingInPeriod(allClients);if(coPaying===null)coPaying=c.paying;
+  var scoped=S.division!==null;var z=scoped?divisionStats_(S.division):null;var ds=scoped?z.depts:DB.depts;var c=scoped?z:DB.company,cp=pct(c.fact,c.plan);
+  var allClients=ds.reduce(function(a,d){return a.concat(d.clients);},[]);
+  var coPaying=scoped?z.paying:payingInPeriod(allClients);if(coPaying===null)coPaying=c.paying;
   var arpu2=coPaying>0?r(c.fact/coPaying):0;
-  var totalStaff=DB.depts.reduce(function(a,d){return a+d.staff.filter(function(m){return!m.fired;}).length;},0);
+  var totalStaff=ds.reduce(function(a,d){return a+d.staff.filter(function(m){return!m.fired;}).length;},0);
   var _c=getComputedStyle(document.documentElement);var _acc2=_c.getPropertyValue('--accent').trim()||'#3D6BF5';var _grn2=_c.getPropertyValue('--green').trim()||'#16A97F';
   var _mb='<div class="mbar-wrap"><div class="mbar"></div></div>';
   var _mbFill=function(p){return'<div class="mbar-wrap"><div class="mbar"><div class="mbar-fill" style="width:'+Math.min(p,100)+'%;background:'+grad(p)+'"></div></div></div>';};
   var _lbl=function(txt,dlt){return'<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><span class="ck-l" style="margin:0">'+txt+'</span>'+(dlt||'')+'</div>';};
-  var prevArpu2=S.prevPayingCompany>0?r(S.prevCompany/S.prevPayingCompany):0;
+  var prevPaying=scoped?z.prevPaying:S.prevPayingCompany;var prevArpu2=prevPaying>0?r(c.prevFact/prevPaying):0;
   var deltaArpu2=prevArpu2>0?r(arpu2-prevArpu2):null;
-  var deltaPaying2=S.prevPayingCompany>0?coPaying-S.prevPayingCompany:null;
+  var deltaPaying2=prevPaying>0?coPaying-prevPaying:null;
   var fromS2=dateISO(S.rangeFrom),toS2=dateISO(S.rangeTo);
-  var hiredCo=RAW.employees.filter(function(e){return e.hired_at&&e.hired_at.substring(0,10)>=fromS2&&e.hired_at.substring(0,10)<=toS2;}).length;
-  var firedCo=RAW.employees.filter(function(e){return e.fired_at&&e.fired_at.substring(0,10)>=fromS2&&e.fired_at.substring(0,10)<=toS2;}).length;
+  var scopeEmps=scoped?RAW.employees.filter(function(e){return ds.some(function(d){return d.id===e.dept_id;});}):RAW.employees;
+  var hiredCo=scopeEmps.filter(function(e){return e.hired_at&&e.hired_at.substring(0,10)>=fromS2&&e.hired_at.substring(0,10)<=toS2;}).length;
+  var firedCo=scopeEmps.filter(function(e){return e.fired_at&&e.fired_at.substring(0,10)>=fromS2&&e.fired_at.substring(0,10)<=toS2;}).length;
   var deltaStaffCo=hiredCo-firedCo;
   var kH=[
-    '<div class="ck">'+_lbl('Выручка',deltaTag(c.fact,c.prevFact))+'<div class="ck-v num"'+revAttr('co')+'>'+fmt(c.fact)+'</div><div class="ck-s">план '+fmt(c.plan)+' · '+cp+'%</div>'+_mbFill(cp)+'</div>',
+    '<div class="ck">'+_lbl('Выручка',deltaTag(c.fact,c.prevFact))+'<div class="ck-v num"'+revAttr(scoped?'v:'+S.division:'co')+'>'+fmt(c.fact)+'</div><div class="ck-s">план '+fmt(c.plan)+' · '+cp+'%</div>'+_mbFill(cp)+'</div>',
     '<div class="ck">'+_lbl('Встречи',c.meet.prevTotal>0?deltaAbs(c.meet.total-c.meet.prevTotal,'встр.'):'')+'<div class="ck-v num">'+c.meet.total+'</div><div class="ck-s"><span class="neu">'+meetSub_(c.meet)+'</span></div>'+meetBar_(c.meet)+'</div>',
     '<div class="ck">'+_lbl('ARPU',deltaArpu2!==null?deltaAbsCurrency(deltaArpu2):'')+'<div class="ck-v num">'+(arpu2?fmt(arpu2):'—')+'</div><div class="ck-s"><span class="neu">платящий клиент</span></div>'+_mb+'</div>',
     '<div class="ck">'+_lbl('Платящих',deltaPaying2!==null?deltaAbs(deltaPaying2,'клиента'):'')+'<div class="ck-v num">'+coPaying+'</div><div class="ck-s"><span class="neu">из '+c.clients+' в портфеле</span></div>'+_mb+'</div>',
-    '<div class="ck">'+_lbl('Сотрудников',deltaAbs(deltaStaffCo,'чел.'))+'<div class="ck-v num">'+totalStaff+'</div><div class="ck-s"><span class="neu">'+DB.depts.length+' '+plural_(DB.depts.length,'отдел','отдела','отделов')+'</span></div>'+_mb+'</div>',
+    '<div class="ck">'+_lbl('Сотрудников',deltaAbs(deltaStaffCo,'чел.'))+'<div class="ck-v num">'+totalStaff+'</div><div class="ck-s"><span class="neu">'+ds.length+' '+plural_(ds.length,'отдел','отдела','отделов')+'</span></div>'+_mb+'</div>',
     '<div class="ck">'+_lbl('Скручено минут',deltaTag(c.minutes,c.prevMinutes))+'<div class="ck-v num">'+fmtMin(c.minutes)+'</div><div class="ck-s"><span class="neu">у '+c.minActive+' клиентов</span></div>'+_mb+'</div>'
   ].join('');
   var visibleDepts=divisionDepartments_();
-  var cards=visibleDepts.length?visibleDepts.map(function(d){
-    var p2=pct(d.fact,d.plan),c2=grad(p2);
-    var bT=d.plan>0?'Нет оплат':'Нет плана',bC=d.plan>0?'ba':'br';
-    var dPaying=payingInPeriod(d.clients);if(dPaying===null)dPaying=d.paying;
-    var statusBadge=(d.prevFact===0&&d.fact===0)?'<span class="dc-badge '+bC+'">'+bT+'</span>':deltaBadge(d.fact,d.prevFact);
-    return'<div class="dept-card" onclick="drill(\''+d.id+'\')">'+
-      '<div class="dc-top"><div><div class="dc-name">'+esc(d.name)+'</div><div class="dc-meta">'+esc(d.tl)+' · '+d.staff.length+' чел. · '+d.clients.length+' клиентов</div></div>'+statusBadge+'</div>'+
-      '<div class="dc-fact num"'+revAttr('d:'+d.id)+'>'+fmt(d.fact)+'</div><div class="dc-plan">из '+fmt(d.plan)+' плана</div>'+
-      '<div class="progress" style="margin-top:14px"><div class="progress-fill" style="width:'+Math.min(p2,100)+'%;background:'+c2+'"></div></div>'+
-      '<div class="dc-stats"><div><div class="dc-stat-l">Выполнено</div><div class="dc-stat-v num">'+p2+'%</div></div><div><div class="dc-stat-l">Встречи</div><div class="dc-stat-v num">'+d.meet.total+'</div></div><div><div class="dc-stat-l">Платящих</div><div class="dc-stat-v num">'+dPaying+'</div></div><div><div class="dc-stat-l">Минут</div><div class="dc-stat-v num">'+fmtNum(d.minutes)+'</div></div></div>'+
-    '</div>';
-  }).join(''):'<div class="empty-state">Нет отделов. Зайди в <b>Настройки</b> → Создать отдел.</div>';
+  var cards=visibleDepts.length?visibleDepts.map(function(d){return dashboardCard_(d,'d',d.id);}).join(''):'<div class="empty-state">Нет отделов</div>';
   var archHtml='';
-  if(DB.archivedDepts.length){
+  if(!scoped&&DB.archivedDepts.length){
     var archList=DB.archivedDepts.map(function(d){return'<div class="dept-edit-card archived"><div><div class="strong">'+esc(d.name)+'</div></div><button class="btn sm" onclick="unarchiveDept(\''+d.id+'\')">Разархивировать</button></div>';}).join('');
     archHtml='<div class="arch-toggle'+(S.showArchivedDepts?' open':'')+'" onclick="toggleArchDepts()"><span class="arr">'+ICO.chevRight+'</span> Архив отделов ('+DB.archivedDepts.length+')</div><div class="arch-block'+(S.showArchivedDepts?' open':'')+'">'+archList+'</div>';
   }
-  setApp('<div class="topbar"><div class="nav-left"><span class="brand">Sasha<span class="a">AI</span> · Дашборд</span></div>'+calTrigger()+'</div>'+
+  setApp('<div class="topbar"><div class="nav-left">'+(scoped?'<button class="back-btn" onclick="drillDivision_(null)">'+ICO.chevLeft+'Дашборд</button><span class="crumb-title">'+esc(divisionName_(S.division))+'</span>':'<span class="brand">Sasha<span class="a">AI</span> · Дашборд</span>')+'</div>'+calTrigger()+'</div>'+
     (S.loadErr?'<div class="err-banner">'+ICO.alert+' '+esc(S.loadErr)+'</div>':'')+
     '<div class="ckpi k6">'+kH+'</div>'+
-    (S.division===null?divisionCards_():divisionDetailHeader_()+'<div class="dept-grid">'+cards+'</div>')+archHtml);
+    (S.division===null?divisionCards_():'<div class="dept-grid">'+cards+'</div>')+archHtml);
 }
 window.toggleArchDepts=function(){S.showArchivedDepts=!S.showArchivedDepts;render();};
 window.drill=function(id){S.dept=id;S.tab='staff';S.calOpen=false;S.empView=null;render();};
@@ -1911,7 +1900,7 @@ window.setTab=function(t){S.tab=t;render();};
 window.sortStaff=function(k){if(S.staffSortKey===k)S.staffSortDir*=-1;else{S.staffSortKey=k;S.staffSortDir=-1;}render();};
 window.drillEmpFromLb=function(supaId,deptId){
   S._empBackTo='lb';
-  S.dept=deptId;
+  S.division=null;S.dept=deptId;
   S.role='cd';
   drillEmp(supaId);
 };
@@ -1976,7 +1965,7 @@ function renderDept(){
     }).join(''):'<tr><td colspan="6"><div class="empty-state">Нет сотрудников</div></td></tr>';
     ct='<div class="panel"><p style="font-size:11px;color:var(--text-3);margin-bottom:14px">Нажми на строку — увидишь клиентов сотрудника</p><table class="tbl"><thead><tr>'+th+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
   }
-  setApp('<div class="topbar"><div class="nav-left"><button class="back-btn" onclick="goUp()">'+ICO.chevLeft+'Дашборд</button><span class="crumb-title">'+esc(d.name)+'</span><button class="btn sm ghost" onclick="archiveDept(\''+d.id+'\')" style="margin-left:4px">В архив</button></div>'+calTrigger()+'</div><div class="dept-kpi k6">'+kH+'</div>'+tabs+ct);
+  setApp('<div class="topbar"><div class="nav-left"><button class="back-btn" onclick="goUp()">'+ICO.chevLeft+esc(S.division===null?'Дашборд':divisionName_(S.division))+'</button><span class="crumb-title">'+esc(d.name)+'</span><button class="btn sm ghost" onclick="archiveDept(\''+d.id+'\')" style="margin-left:4px">В архив</button></div>'+calTrigger()+'</div><div class="dept-kpi k6">'+kH+'</div>'+tabs+ct);
 }
 /* ═══ EMPLOYEE VIEW ═══ */
 window.sortCli=function(k){if(S.cliSortKey===k)S.cliSortDir*=-1;else{S.cliSortKey=k;S.cliSortDir=(k==='name'||k==='expiry')?1:-1;}render();};
@@ -2310,7 +2299,7 @@ function meetFiltered_(){
   var f=dateISO(S.rangeFrom),t=dateISO(S.rangeTo),q=(S.mSearch||'').trim().toLowerCase();
   return(S.meetings||[]).filter(function(m){
     if(m.held_at<f||m.held_at>t)return false;
-    if(!divisionMatch_(S.mDivision,divisionAt_(m.dept_id,m.held_at)))return false;
+    if(!divisionMatch_(S.mDivision,currentDivision_(m.dept_id)))return false;
     if(S.mDept!=='all'&&m.dept_id!==S.mDept)return false;
     if(S.mEmp!=='all'&&m.employee_id!==S.mEmp)return false;
     if(S.mRating!=='all'&&m.rating!==S.mRating)return false;
@@ -2337,7 +2326,7 @@ function empComboOpts_(deptId,allLabel){
 }
 function renderMeetings(){
   var list=meetFiltered_(),a=meetCount_(list),rated=a.good+a.bad;
-  var prev=meetAgg_(function(m){return divisionMatch_(S.mDivision,divisionAt_(m.dept_id,m.held_at))&&(S.mDept==='all'||m.dept_id===S.mDept)&&(S.mEmp==='all'||m.employee_id===S.mEmp);}).prevTotal;
+  var prev=meetAgg_(function(m){return divisionMatch_(S.mDivision,currentDivision_(m.dept_id))&&(S.mDept==='all'||m.dept_id===S.mDept)&&(S.mEmp==='all'||m.employee_id===S.mEmp);}).prevTotal;
   var _ks=S.mSrc;S.mSrc='all';var listAllSrc=meetFiltered_();S.mSrc=_ks;
   var kH='<div class="ck mt-count"><div class="ck-l">Проведено встреч'+(prev>0?deltaTag(a.total,prev):'')+'</div>'+
       '<div class="ck-v num">'+a.total+'</div>'+
@@ -3104,7 +3093,7 @@ function deptName(d){var e=_payEmpById[d.employee_id];if(e&&e.dept_id){var dep=(
 function renderPayroll(){
   _refreshPayLookups();
   var filtered=S.dealsRaw.filter(function(d){
-    if(!divisionMatch_(S.payDivision,d.division_id))return false;
+    if(!divisionMatch_(S.payDivision,currentDivision_(d.dept_id)))return false;
     if(S.payDept!=='all'&&d.dept_id!==S.payDept)return false;
     if(S.payEmp!=='all'&&d.employee_id!==S.payEmp)return false;
     if(S.paySearch&&!clientName(d).toLowerCase().includes(S.paySearch.toLowerCase()))return false;
@@ -3161,7 +3150,7 @@ function renderPayroll(){
 window.exportPayroll=function(){
   _refreshPayLookups();
   var filtered=S.dealsRaw.filter(function(d){
-    if(!divisionMatch_(S.payDivision,d.division_id))return false;
+    if(!divisionMatch_(S.payDivision,currentDivision_(d.dept_id)))return false;
     if(S.payDept!=='all'&&d.dept_id!==S.payDept)return false;
     if(S.payEmp!=='all'&&d.employee_id!==S.payEmp)return false;
     if(S.paySearch&&!clientName(d).toLowerCase().includes(S.paySearch.toLowerCase()))return false;
@@ -3210,6 +3199,7 @@ function revBreakdown(key){
   var f;
   if(key==='co')f=function(){return true;};
   else if(key.indexOf('d:')===0){var did=key.slice(2);f=function(d){return d.dept_id===did;};}
+  else if(key.indexOf('v:')===0){var ids=new Set(divisionStats_(key.slice(2)).depts.map(function(d){return d.id;}));f=function(d){return ids.has(d.dept_id);};}
   else{var eid=key.slice(2);f=function(d){return d.employee_id===eid;};}
   var names={};(RAW.allClients||[]).forEach(function(c){names[c.platform_org_id]=c.company_name;});
   var R={neu:{n:0,sum:0,cl:{}},rep:{n:0,sum:0,cl:{}},refund:0};
@@ -3227,7 +3217,7 @@ function dealsWord_(n){var a=n%10,b=n%100;if(a===1&&b!==11)return'сделка';
 window.showRevTip=function(e,el){
   var t=_getTip();t.classList.add('rev-tip');
   var key=el.getAttribute('data-rev')||'co';
-  var title=key==='co'?'Вся компания':key.indexOf('d:')===0?((DB.depts.find(function(x){return x.id===key.slice(2);})||{}).name||'Отдел'):((RAW.employees.find(function(x){return x.id===key.slice(2);})||{}).name||'Сотрудник');
+  var title=key==='co'?'Вся компания':key.indexOf('v:')===0?divisionName_(key.slice(2)):key.indexOf('d:')===0?((DB.depts.find(function(x){return x.id===key.slice(2);})||{}).name||'Отдел'):((RAW.employees.find(function(x){return x.id===key.slice(2);})||{}).name||'Сотрудник');
   if(!S._firstPayLoaded){t.innerHTML='<div class="rt-wait">Считаю первичку…</div>';}
   else{
     var R=revBreakdown(key);
@@ -3592,12 +3582,26 @@ function positionLabel_(e){var kd=RAW.divisions.some(function(v){return !v.is_ar
 function protectedEmp_(e){return !!(e&&(e.is_admin||['suprun@trysasha.ru','kas@trysasha.ru'].includes(String(e.email||'').toLowerCase())));}
 function accountActions_(e){if(!CURRENT_USER||!CURRENT_USER.isAdmin||protectedEmp_(e)||e.fired_at||e.is_archived)return '';var id=e.id,u=S.authUsers&&S.authUsers[String(e.email||'').toLowerCase()];var button=function(action,label){return '<button class="btn mi" style="text-align:left;padding:12px 16px;border-radius:12px;font-size:13px" onclick="'+action+'(\''+id+'\')">'+ICO.refresh+' '+label+'</button>';};if(!e.email)return '';if(S.authUsers&&!S.authErr)return u?button('resetAccess','Сбросить пароль на стандартный'):button('grantAccess','Выдать доступ');return button('grantAccess','Выдать доступ')+button('resetAccess','Сбросить пароль на стандартный');}
 function divisionOptions_(arch){return [{v:'none',l:'Без департамента'}].concat(RAW.divisions.filter(function(v){return arch||!v.is_archived;}).map(function(v){return {v:v.id,l:v.name+(v.is_archived?' (архив)':'')};}));}
-function divisionFilter_(key){return combo({id:'div-'+key,opts:[{v:'all',l:'Все департаменты'}].concat(divisionOptions_(true)),value:S[key]||'all',onChange:function(v){S[key]=v;if(key==='payDivision'){S.payDept=S.payEmp='all';S.payPage=0;}if(key==='mDivision'){S.mDept=S.mEmp='all';S.mLimit=50;}render();}});}
+function divisionFilter_(key){return combo({id:'div-'+key,opts:[{v:'all',l:'Все департаменты'}].concat(divisionOptions_(false)),value:S[key]||'all',onChange:function(v){S[key]=v;if(key==='payDivision'){S.payDept=S.payEmp='all';S.payPage=0;}if(key==='mDivision'){S.mDept=S.mEmp='all';S.mLimit=50;}render();}});}
 function divisionDepartments_(){return DB.depts.filter(function(d){return S.division===null||currentDivision_(d.id)===(S.division==='none'?null:S.division);});}
-function divisionStats_(id){var k=id==='none'?null:id;var ds=DB.depts.filter(function(d){return currentDivision_(d.id)===k;});return {fact:S.dealsRaw.filter(function(d){return (d.division_id||null)===k;}).reduce(function(a,d){return a+signed_(d);},0),prev:(S.prevDealRows||[]).filter(function(d){return (d.division_id||null)===k;}).reduce(function(a,d){return a+signed_(d);},0),plan:(S.planRows||[]).filter(function(d){return (d.division_id||null)===k;}).reduce(function(a,d){return a+(Number(d.plan_amount)||0);},0),depts:ds};}
-function divisionCards_(){var list=RAW.divisions.filter(function(v){var z=divisionStats_(v.id);return !v.is_archived||z.fact||z.plan||z.prev;}).concat([{id:'none',name:'Без департамента'}]);return '<div class="dept-grid">'+list.map(function(v){var z=divisionStats_(v.id),p=pct(z.fact,z.plan),head=RAW.employees.find(function(e){return e.id===v.head_employee_id;});return '<div class="dept-card" onclick="drillDivision_(\''+v.id+'\')"><div class="dc-top"><div><div class="dc-name">'+esc(v.name)+(v.is_archived?' · архив':'')+'</div><div class="dc-meta">'+esc(head?head.name:'')+(head?' · ':'')+z.depts.length+' отделов (текущий состав)</div></div>'+deltaBadge(z.fact,z.prev)+'</div><div class="dc-fact num">'+fmt(z.fact)+'</div><div class="dc-plan">из '+fmt(z.plan)+' плана</div><div class="progress"><div class="progress-fill" style="width:'+Math.max(0,Math.min(100,p))+'%;background:'+grad(p)+'"></div></div><div class="dc-stat-v">'+p+'%</div></div>';}).join('')+'</div>';}
-window.drillDivision_=function(id){S.division=id;S.dept=null;S.empView=null;render();};
-function divisionDetailHeader_(){var z=divisionStats_(S.division);return '<div class="panel"><div class="adm-head"><button class="back-btn" onclick="drillDivision_(null)">'+ICO.chevLeft+' Все департаменты</button><b>'+esc(divisionName_(S.division))+'</b></div><div class="dc-fact">'+fmt(z.fact)+'</div><div class="dc-plan">План '+fmt(z.plan)+' · '+pct(z.fact,z.plan)+'%</div><div class="modal-sub">Выручка и план — историческая принадлежность. Ниже — текущий состав отделов и их общие показатели.</div></div>';}
+function divisionStats_(id){
+  var k=id==='none'?null:id;
+  var ds=DB.depts.filter(function(d){return currentDivision_(d.id)===k;});
+  var sum=function(key){return ds.reduce(function(a,d){return a+(Number(d[key])||0);},0);};
+  var meet={total:0,good:0,bad:0,prevTotal:0};
+  ds.forEach(function(d){Object.keys(meet).forEach(function(key){meet[key]+=Number(d.meet[key])||0;});});
+  var paying=ds.reduce(function(a,d){var n=payingInPeriod(d.clients);return a+(n===null?d.paying:n);},0);
+  return {depts:ds,fact:sum('fact'),prevFact:sum('prevFact'),plan:sum('plan'),minutes:sum('minutes'),prevMinutes:sum('prevMinutes'),minActive:sum('minActive'),meet:meet,paying:paying,prevPaying:ds.reduce(function(a,d){return a+(S.prevPayingByDept[d.id]||0);},0),clients:ds.reduce(function(a,d){return a+d.clients.length;},0),staff:ds.reduce(function(a,d){return a+d.staff.length;},0)};
+}
+function dashboardCard_(d,kind,id){
+  var p=pct(d.fact,d.plan),c=grad(p),div=kind==='v';
+  var paying=div?d.paying:payingInPeriod(d.clients);if(paying===null)paying=d.paying;
+  var badge=(d.prevFact===0&&d.fact===0)?'<span class="dc-badge '+(d.plan>0?'ba':'br')+'">'+(d.plan>0?'Нет оплат':'Нет плана')+'</span>':deltaBadge(d.fact,d.prevFact);
+  var meta=esc(d.tl)+' · '+(div?d.depts.length+' '+plural_(d.depts.length,'отдел','отдела','отделов')+' · ':'')+(div?d.staff:d.staff.length)+' чел. · '+(div?d.clients:d.clients.length)+' клиентов';
+  return '<div class="dept-card" onclick="'+(div?'drillDivision_':'drill')+'(\''+id+'\')"><div class="dc-top"><div><div class="dc-name">'+esc(d.name)+'</div><div class="dc-meta">'+meta+'</div></div>'+badge+'</div><div class="dc-fact num"'+revAttr(kind+':'+id)+'>'+fmt(d.fact)+'</div><div class="dc-plan">из '+fmt(d.plan)+' плана</div><div class="progress" style="margin-top:14px"><div class="progress-fill" style="width:'+Math.max(0,Math.min(p,100))+'%;background:'+c+'"></div></div><div class="dc-stats"><div><div class="dc-stat-l">Выполнено</div><div class="dc-stat-v num">'+p+'%</div></div><div><div class="dc-stat-l">Встречи</div><div class="dc-stat-v num">'+d.meet.total+'</div></div><div><div class="dc-stat-l">Платящих</div><div class="dc-stat-v num">'+paying+'</div></div><div><div class="dc-stat-l">Минут</div><div class="dc-stat-v num">'+fmtNum(d.minutes)+'</div></div></div></div>';
+}
+function divisionCards_(){var list=RAW.divisions.filter(function(v){return !v.is_archived;});if(divisionStats_('none').depts.length)list=list.concat([{id:'none',name:'Без департамента'}]);return '<div class="dept-grid">'+list.map(function(v){var z=divisionStats_(v.id),head=RAW.employees.find(function(e){return e.id===v.head_employee_id;});z.name=v.name;z.tl=head?head.name:'—';return dashboardCard_(z,'v',v.id);}).join('')+'</div>';}
+window.drillDivision_=function(id){S.division=id;S.dept=null;S.empView=null;S.calOpen=false;render();};
 function orgStructure_(){
   var active=RAW.divisions.filter(function(v){return !v.is_archived;});
   var archived=RAW.divisions.filter(function(v){return v.is_archived;});
@@ -3624,7 +3628,7 @@ window.toggleOrg_=function(id,btn){var open=btn.getAttribute('aria-expanded')!==
 function modalSave_(fn){return async function(){var b=document.getElementById('msave');if(b)b.disabled=true;try{await fn();closeModal();await loadData();toast('Сохранено','ok');}catch(e){if(b)b.disabled=false;toast(e.message,'err');}};}
 async function postChecked_(table,data){var a=await sbPost(table,data);if(!Array.isArray(a)||!a[0]||!a[0].id)throw new Error(a.message||'Запись не создана');return a[0];}
 window.editDivision_=function(id){var v=divisionRow_(id)||{},opts=[{v:'',l:'Не назначен'}].concat(RAW.employees.filter(function(e){return !e.is_archived&&!e.fired_at;}).map(function(e){return {v:e.id,l:e.name,sub:positionLabel_(e)};}));var available=RAW.depts.filter(function(d){return !d.is_archived;});openModal(id?'Настройка департамента':'Новый департамент','<div class="field"><label>Название</label><input id="div-name" value="'+esc(v.name||'')+'"></div><div class="field"><label>Коммерческий директор</label>'+combo({id:'div-head',opts:opts,value:v.head_employee_id||'',cls:'full'})+'</div><div class="field"><label>Входящие отделы</label><div style="max-height:210px;overflow:auto">'+available.map(function(d){return '<label style="display:flex;align-items:center;gap:8px;padding:8px;text-transform:none;font-size:13px;color:var(--text)"><input type="checkbox" class="div-dept" value="'+d.id+'" '+(id&&d.division_id===id?'checked':'')+'>'+esc(d.name)+(d.division_id&&d.division_id!==id?' · '+esc(divisionName_(d.division_id)):'')+'</label>';}).join('')+'</div></div>'+(id?'<button class="btn danger" onclick="archiveDivision_(\''+id+'\')">Архивировать департамент</button>':''),modalSave_(async function(){var name=document.getElementById('div-name').value.trim();if(!name)throw new Error('Укажи название');var head=document.getElementById('div-head').value||null;var selected=Array.from(document.querySelectorAll('.div-dept:checked')).map(function(x){return x.value;});var data={name:name,head_employee_id:head};var target=id;if(target)await sbPatch('divisions','id=eq.'+target,data);else target=(await postChecked_('divisions',data)).id;var remove=available.filter(function(d){return d.division_id===target&&!selected.includes(d.id);}).map(function(d){return d.id;});if(remove.length)await sbPatch('departments','id=in.('+remove.join(',')+')',{division_id:null});if(selected.length)await sbPatch('departments','id=in.('+selected.join(',')+')',{division_id:target});(S.orgOpen=S.orgOpen||{})[target]=true;}));};
-window.archiveDivision_=function(id){openModal('Архивировать департамент?','<p>Все отделы перейдут в группу «Без департамента». Историческая выручка сохранится.</p>',modalSave_(function(){return sbPatch('divisions','id=eq.'+id,{is_archived:true});}));};
+window.archiveDivision_=function(id){openModal('Архивировать департамент?','<p>Все отделы перейдут в группу «Без департамента» вместе со своими показателями.</p>',modalSave_(function(){return sbPatch('divisions','id=eq.'+id,{is_archived:true});}));};
 window.restoreDivision_=function(id){openModal('Восстановить департамент?','<p>Отделы можно назначить заново.</p>',modalSave_(function(){return sbPatch('divisions','id=eq.'+id,{is_archived:false});}));};
 function departmentEditor_(id,division){var d=RAW.depts.find(function(x){return x.id===id;})||{};var leads=[{v:'',l:'Без тимлида'}].concat(RAW.employees.filter(function(e){return e.role==='lead'&&!e.is_archived&&!e.fired_at;}).map(function(e){return {v:e.id,l:e.name,sub:deptNameById_(e.dept_id)};}));openModal(id?'Настройка отдела':'Новый отдел','<div class="field"><label>Название</label><input id="dept-name" value="'+esc(d.name||'')+'"></div><div class="field"><label>Департамент</label>'+combo({id:'dept-div',opts:divisionOptions_(false),value:d.division_id||division||'none',cls:'full'})+'</div><div class="field"><label>Тимлид</label>'+combo({id:'dept-head',opts:leads,value:d.lead_employee_id||'',cls:'full'})+'</div>',modalSave_(async function(){var name=document.getElementById('dept-name').value.trim();if(!name)throw new Error('Укажи название');var div=document.getElementById('dept-div').value,lead=document.getElementById('dept-head').value||null;var data={name:name,division_id:div==='none'?null:div,lead_employee_id:lead};var target=id;if(id)await sbPatch('departments','id=eq.'+id,data);else target=(await postChecked_('departments',Object.assign(data,{monthly_plan:0,is_archived:false}))).id;if(lead)await sbPatch('employees','id=eq.'+lead,{dept_id:target,role:'lead'});S.ropDept=target;}));}
 window.createDept=function(division){departmentEditor_(null,division);};window.editDept=function(id){departmentEditor_(id);};
